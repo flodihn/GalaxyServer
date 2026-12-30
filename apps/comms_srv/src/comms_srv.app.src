@@ -1,0 +1,15 @@
+{application, comms_srv,
+ [
+  {description, "Comms server: news feed, private messages, and forum"},
+  {vsn, "1"},
+  {registered, [comms_srv]},
+  {applications, [
+                  kernel,
+                  stdlib,
+                  mnesia,
+                  account_srv,
+                  faction_srv
+                 ]},
+  {mod, {comms_srv_app, []}},
+  {env, []}
+ ]}.
