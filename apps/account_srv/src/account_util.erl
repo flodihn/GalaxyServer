@@ -4,14 +4,55 @@
 
 -export([
     get_timestamp/0,
+    generate_uuid/0,
     hash_email/1,
     hash_password/1,
     normalize_username/1,
+    normalize_call_sign/1,
+    normalize_faction/1,
+    normalize_name/1,
     normalize_optional_email/1,
     encrypt/1,
     decrypt/1,
     validate_password/2
     ]).
+
+generate_uuid() ->
+    <<U0:32, U1:16, _:4, U2:12, _:2, U3:62>> = crypto:strong_rand_bytes(16),
+    <<U0:32, U1:16, 16#40:4, U2:12, 16#80:2, U3:62>>.
+
+normalize_call_sign(CallSign) when is_list(CallSign) ->
+    normalize_call_sign(list_to_binary(CallSign));
+normalize_call_sign(CallSign) when is_binary(CallSign) ->
+    Trimmed = trim_binary(CallSign),
+    case byte_size(Trimmed) > 0 andalso byte_size(Trimmed) =< 32 of
+        true -> {ok, Trimmed};
+        false -> {error, invalid_call_sign}
+    end;
+normalize_call_sign(_) ->
+    {error, invalid_call_sign}.
+
+normalize_faction(Faction) when is_list(Faction) ->
+    normalize_faction(list_to_binary(Faction));
+normalize_faction(Faction) when is_binary(Faction) ->
+    Trimmed = trim_binary(Faction),
+    case byte_size(Trimmed) > 0 andalso byte_size(Trimmed) =< 32 of
+        true -> {ok, Trimmed};
+        false -> {error, invalid_faction}
+    end;
+normalize_faction(_) ->
+    {error, invalid_faction}.
+
+normalize_name(Name) when is_list(Name) ->
+    normalize_name(list_to_binary(Name));
+normalize_name(Name) when is_binary(Name) ->
+    Trimmed = trim_binary(Name),
+    case byte_size(Trimmed) > 0 andalso byte_size(Trimmed) =< 64 of
+        true -> {ok, Trimmed};
+        false -> {error, invalid_name}
+    end;
+normalize_name(_) ->
+    {error, invalid_name}.
 
 get_timestamp() ->
     {MegaSecs, Secs, MicroSecs} = os:timestamp(),

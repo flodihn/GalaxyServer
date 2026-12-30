@@ -37,8 +37,8 @@ cd galaxy_srv
 rebar3 compile
 cd ..
 
-echo "Compiling holonet_srv..."
-cd holonet_srv
+echo "Compiling comms_srv..."
+cd comms_srv
 rebar3 compile
 cd ..
 
@@ -59,4 +59,4 @@ cd ..
 
 echo "Starting rebar3 shell for sws_srv..."
 cd sws_srv
-rebar3 shell -- -pa ../holonet_srv/_build/default/lib/holonet_srv/ebin -pa ../account_srv/_build/default/lib/account_srv/ebin -pa ../resource_srv/_build/default/lib/resource_srv/ebin -pa ../galaxy_srv/_build/default/lib/galaxy_srv/ebin -pa ../faction_srv/_build/default/lib/faction_srv/ebin -pa ../battle_srv/_build/default/lib/battle_srv/ebin -pa ../economy_srv/_build/default/lib/economy_srv/ebin -pa ../force_srv/_build/default/lib/force_srv/ebin -pa ../skirmish_srv/_build/default/lib/skirmish_srv/ebin -s sws_srv_app start
+rebar3 shell -- -pa ../comms_srv/_build/default/lib/comms_srv/ebin -pa ../account_srv/_build/default/lib/account_srv/ebin -pa ../resource_srv/_build/default/lib/resource_srv/ebin -pa ../galaxy_srv/_build/default/lib/galaxy_srv/ebin -pa ../faction_srv/_build/default/lib/faction_srv/ebin -pa ../battle_srv/_build/default/lib/battle_srv/ebin -pa ../economy_srv/_build/default/lib/economy_srv/ebin -pa ../force_srv/_build/default/lib/force_srv/ebin -pa ../skirmish_srv/_build/default/lib/skirmish_srv/ebin -s sws_srv_app start

@@ -7,7 +7,9 @@
                   kernel,
                   stdlib,
                   ssl,  % for TLS support in socket listener (use_tls)
-                  holonet_srv
+                  comms_srv,
+                  account_srv,
+                  faction_srv
                  ]},
   {mod, { sws_srv_app, []}},
   {env, []}

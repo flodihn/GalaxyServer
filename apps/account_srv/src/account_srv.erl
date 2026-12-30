@@ -15,7 +15,12 @@
     validate/2,
     link_email/3,
     delete/3,
-    undelete/2
+    undelete/2,
+    list_characters/1,
+    create_character/5,
+    delete_character/2,
+    get_character/1,
+    get_character_by_call_sign/1
     ]).
 
 % Gen server callbacks
@@ -67,7 +72,27 @@ lookup({username, Username}) ->
     gen_server:call(?MODULE, {lookup_username, Username});
 
 lookup({email, Email}) ->
-    gen_server:call(?MODULE, {lookup_email, Email}).
+    gen_server:call(?MODULE, {lookup_email, Email});
+
+lookup({uuid, Uuid}) ->
+    gen_server:call(?MODULE, {lookup_uuid, Uuid}).
+
+list_characters(AccountUid) ->
+    gen_server:call(?MODULE, {list_characters, AccountUid}).
+
+create_character(AccountUid, CallSign, FirstName, LastName, Faction) ->
+    gen_server:call(
+        ?MODULE,
+        {create_character, AccountUid, CallSign, FirstName, LastName, Faction}).
+
+delete_character(AccountUid, CharacterUuid) ->
+    gen_server:call(?MODULE, {delete_character, AccountUid, CharacterUuid}).
+
+get_character(CharacterUuid) ->
+    gen_server:call(?MODULE, {get_character, CharacterUuid}).
+
+get_character_by_call_sign(CallSign) ->
+    gen_server:call(?MODULE, {get_character_by_call_sign, CallSign}).
 
 validate({username, Username}, Password) ->
     gen_server:call(?MODULE, {validate, {username, Username}, {password, Password}});
@@ -139,10 +164,10 @@ handle_call({lookup_username, Username}, _From, State) ->
             {reply, not_found, State};
         {ok, UsernameBin} ->
             case Module:exists({username, UsernameBin}, ModState) of
-                {ok, FoundUsername, deleted} ->
-                    {reply, {ok, FoundUsername, deleted}, State};
-                {ok, FoundUsername} ->
-                    {reply, {ok, FoundUsername}, State};
+                {ok, FoundUsername, AccountUuid, deleted} ->
+                    {reply, {ok, FoundUsername, AccountUuid, deleted}, State};
+                {ok, FoundUsername, AccountUuid} ->
+                    {reply, {ok, FoundUsername, AccountUuid}, State};
                 not_found ->
                     {reply, not_found, State}
             end
@@ -153,12 +178,71 @@ handle_call({lookup_email, Email}, _From, State) ->
     ModState = State#state.mod_state,
     {ok, EmailHash} = account_util:hash_email(Email),
     case Module:exists({email, EmailHash}, ModState) of
-        {ok, Username, deleted} ->
-            {reply, {ok, Username, deleted}, State};
-        {ok, Username} ->
-            {reply, {ok, Username}, State};
+        {ok, Username, AccountUuid, deleted} ->
+            {reply, {ok, Username, AccountUuid, deleted}, State};
+        {ok, Username, AccountUuid} ->
+            {reply, {ok, Username, AccountUuid}, State};
         not_found ->
             {reply, not_found, State}
+    end;
+
+handle_call({lookup_uuid, Uuid}, _From, State) ->
+    Module = State#state.module,
+    ModState = State#state.mod_state,
+    case Module:exists({uuid, Uuid}, ModState) of
+        {ok, Username, AccountUuid, deleted} ->
+            {reply, {ok, Username, AccountUuid, deleted}, State};
+        {ok, Username, AccountUuid} ->
+            {reply, {ok, Username, AccountUuid}, State};
+        not_found ->
+            {reply, not_found, State}
+    end;
+
+handle_call({list_characters, AccountUid}, _From, State) ->
+    {reply, account_characters_mnesia:list_characters(AccountUid), State};
+
+handle_call(
+    {create_character, AccountUid, CallSign, FirstName, LastName, Faction},
+    _From,
+    State
+) ->
+    case account_util:normalize_call_sign(CallSign) of
+        {error, invalid_call_sign} ->
+            {reply, {error, invalid_call_sign}, State};
+        {ok, CallSignBin} ->
+            case account_util:normalize_name(FirstName) of
+                {error, invalid_name} ->
+                    {reply, {error, invalid_name}, State};
+                {ok, FirstNameBin} ->
+                    case account_util:normalize_name(LastName) of
+                        {error, invalid_name} ->
+                            {reply, {error, invalid_name}, State};
+                        {ok, LastNameBin} ->
+                            case account_util:normalize_faction(Faction) of
+                                {error, invalid_faction} ->
+                                    {reply, {error, invalid_faction}, State};
+                                {ok, FactionBin} ->
+                                    Result = account_characters_mnesia:create_character(
+                                        AccountUid, CallSignBin, FirstNameBin,
+                                        LastNameBin, FactionBin),
+                                    {reply, Result, State}
+                            end
+                    end
+            end
+    end;
+
+handle_call({delete_character, AccountUid, CharacterUuid}, _From, State) ->
+    {reply, account_characters_mnesia:delete_character(AccountUid, CharacterUuid), State};
+
+handle_call({get_character, CharacterUuid}, _From, State) ->
+    {reply, account_characters_mnesia:get_character(CharacterUuid), State};
+
+handle_call({get_character_by_call_sign, CallSign}, _From, State) ->
+    case account_util:normalize_call_sign(CallSign) of
+        {ok, CallSignBin} ->
+            {reply, account_characters_mnesia:get_character_by_call_sign(CallSignBin), State};
+        {error, invalid_call_sign} ->
+            {reply, {error, not_found}, State}
     end;
 
 handle_call({validate, {username, Username}, {password, Password}}, _From, State) ->
@@ -170,7 +254,12 @@ handle_call({validate, {username, Username}, {password, Password}}, _From, State
         {ok, UsernameBin} ->
             case validate_password({username, UsernameBin}, Password, Module, ModState) of
                 true ->
-                    {reply, {ok, validated}, State};
+                    case Module:get_account({username, UsernameBin}, ModState) of
+                        {ok, #account{uuid = AccountUuid}} ->
+                            {reply, {ok, {validated, AccountUuid}}, State};
+                        not_found ->
+                            {reply, {error, wrong_account_or_password}, State}
+                    end;
                 false ->
                     {reply, {error, wrong_account_or_password}, State}
             end
@@ -182,7 +271,14 @@ handle_call({validate, {email, Email}, {password, Password}}, _From, State) ->
     {ok, EmailHash} = account_util:hash_email(Email),
     case validate_password({email, EmailHash}, Password, Module, ModState) of
         true ->
-            {reply, {ok, validated}, State};
+            case Module:exists({email, EmailHash}, ModState) of
+                {ok, _Username, AccountUuid} ->
+                    {reply, {ok, {validated, AccountUuid}}, State};
+                {ok, _Username, AccountUuid, _deleted} ->
+                    {reply, {ok, {validated, AccountUuid}}, State};
+                not_found ->
+                    {reply, {error, wrong_account_or_password}, State}
+            end;
         false ->
             {reply, {error, wrong_account_or_password}, State}
     end;
@@ -197,7 +293,7 @@ handle_call({link_email, {username, Username}, {email, Email}, {password, Passwo
             {ok, EmailHash} = account_util:hash_email(Email),
             case {Module:exists({email, EmailHash}, ModState),
                   Module:get_password({username, UsernameBin}, ModState)} of
-                {{ok, _}, _} ->
+                {{ok, _, _}, _} ->
                     case Module:get_email(UsernameBin, ModState) of
                         {ok, EmailHash} ->
                             {reply, {error, email_already_linked}, State};
@@ -233,7 +329,7 @@ handle_call({delete, {username, Username}, {password, Password}, HardOrSoft}, _F
             case Module:exists({username, UsernameBin}, ModState) of
                 not_found ->
                     {reply, {error, wrong_account_or_password}, State};
-                {ok, _} ->
+                {ok, _, _} ->
                     Result = delete_account(UsernameBin, Password, HardOrSoft, Module, ModState),
                     {reply, Result, State}
             end
@@ -246,7 +342,7 @@ handle_call({delete, {email, Email}, {password, Password}, HardOrSoft}, _From, S
     case Module:exists({email, EmailHash}, ModState) of
         not_found ->
             {reply, {error, wrong_account_email_or_password}, State};
-        {ok, Username} ->
+        {ok, Username, _AccountUuid} ->
             Result = delete_account(Username, Password, HardOrSoft, Module, ModState),
             {reply, Result, State}
     end;
@@ -284,8 +380,6 @@ terminate(Reason, State) ->
 
 create_username_only(UsernameBin, Password, Module, ModState) ->
     case Module:exists({username, UsernameBin}, ModState) of
-        {ok, _} ->
-            {error, username_taken};
         {ok, _, _} ->
             {error, username_taken};
         not_found ->
@@ -297,10 +391,8 @@ create_username_with_email(UsernameBin, EmailBin, Password, Module, ModState) ->
     {ok, EmailHash} = account_util:hash_email(EmailBin),
     case {Module:exists({username, UsernameBin}, ModState),
           Module:exists({email, EmailHash}, ModState)} of
-        {{ok, _}, _} ->
+        {{ok, _, _}, _} ->
             {error, username_taken};
-        {_, {ok, _}} ->
-            {error, email_taken};
         {_, {ok, _, _}} ->
             {error, email_taken};
         {not_found, not_found} ->
@@ -342,9 +434,9 @@ undelete_account(UsernameOrEmailTuple, Password, Module, ModState) ->
     case Module:exists(UsernameOrEmailTuple, ModState) of
         not_found ->
             {error, wrong_account_or_password};
-        {ok, Username} ->
+        {ok, Username, _AccountUuid} ->
             validate_and_undelete_account(Username, Password, not_deleted, Module, ModState);
-        {ok, Username, deleted} ->
+        {ok, Username, _AccountUuid, deleted} ->
             validate_and_undelete_account(Username, Password, deleted, Module, ModState)
     end.
 

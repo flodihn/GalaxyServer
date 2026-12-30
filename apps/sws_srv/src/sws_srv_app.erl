@@ -9,20 +9,7 @@
 %% Start function from shell (only for development)
 %% ===================================================================
 start() ->
-    sws_srv_logger:configure(),
-    mnesia:start(),
-    ssl:start(),  % for optional TLS support in socket_listener_init
-    application:start(holonet_srv),
-    application:start(account_srv),
-    %application:start(resource_srv),
-    %application:start(galaxy_srv),
-   % application:start(faction_srv),
-   % application:start(battle_srv),
-   % application:start(economy_srv),
-    application:start(sws_srv),
     maybe_start_observer().
-    %galaxy_srv:start_simulation(),
-    %faction_srv:simulate_strategies().
 
 maybe_start_observer() ->
     case application:get_env(sws_srv, start_observer) of
@@ -36,7 +23,10 @@ maybe_start_observer() ->
 
 start(_StartType, _StartArgs) ->
     sws_srv_logger:configure(),
-    sws_srv_sup:start_link().
+    {ok, Pid} = sws_srv_sup:start_link(),
+    ok = socket_listener_init:start_acceptor_pool(),
+    maybe_start_observer(),
+    {ok, Pid}.
 
 stop(_State) ->
     ok.

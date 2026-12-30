@@ -22,9 +22,6 @@ callback_mode() ->
 
 init([Arg]) ->
     {ListenSocket, Transport} = parse_init_arg(Arg),
-    sws_srv_logger:info(
-        "socket_acceptor: started ~p (transport=~p)",
-        [self(), Transport]),
     {ok, accepting, #data{listen_socket = ListenSocket, transport = Transport},
      [{next_event, internal, accept}]}.
 

@@ -6,7 +6,6 @@
 -include("faction_defs.hrl").
 
 -record(state, {
-    galaxy_id,
     faction_name,
 	sim_proc_name,
     last_run_time}).
@@ -33,17 +32,12 @@
 %% gen_server API Function Definitions
 %% ------------------------------------------------------------------
 
-start_link(#faction{galaxy_id = GalaxyId, name = FactionName}) ->
-    SimulationName = get_faction_strategy_sim_name(GalaxyId, FactionName),
+start_link(#faction{name = FactionName}) ->
+    SimulationName = faction_strategy_sim_name(FactionName),
     State = #state{
-        galaxy_id = GalaxyId, 
         sim_proc_name = SimulationName,
         faction_name = FactionName},
     gen_server:start_link({local, SimulationName}, ?MODULE, [State], []).
-
-%% ------------------------------------------------------------------
-%% Galaxy Simulation API Function Definitions
-%% ------------------------------------------------------------------
 
 %% ------------------------------------------------------------------
 %% gen_server Function Definitions
@@ -54,37 +48,36 @@ init([#state{sim_proc_name = SimProcName} = State]) ->
     Now = get_run_time(),
     {ok, State#state{last_run_time = Now}}.
 
-handle_call(tick, _From, #state{galaxy_id = GalaxyId, faction_name = FactionName,
+handle_call(tick, _From, #state{faction_name = FactionName,
 		last_run_time = LastRunTime} = State) ->
     Now = get_run_time(),
 	DeltaTime = get_delta_time(Now, LastRunTime),
-	{ok, Faction} = faction_srv:get_faction(GalaxyId, FactionName),
+	{ok, Faction} = faction_srv:get_faction(FactionName),
 	simulate_faction(Faction, DeltaTime),
     {reply, ok, State#state{last_run_time=Now}};
 
-handle_call(Request, _From, GalaxyId) ->
+handle_call(Request, _From, State) ->
     error_logger:info_report({unknown_request, Request}),
-    {reply, ok, GalaxyId}.
+    {reply, ok, State}.
 
-handle_cast(_Msg, GalaxyId) ->
-    {noreply, GalaxyId}.
+handle_cast(_Msg, State) ->
+    {noreply, State}.
 
-handle_info(_Info, GalaxyId) ->
-    {noreply, GalaxyId}.
+handle_info(_Info, State) ->
+    {noreply, State}.
 
-terminate(_Reason, _GalaxyId) ->
+terminate(_Reason, _State) ->
     ok.
 
-code_change(_OldVsn, GalaxyId, _Extra) ->
-    {ok, GalaxyId}.
+code_change(_OldVsn, State, _Extra) ->
+    {ok, State}.
 
 %% ------------------------------------------------------------------
 %% Internal Function Definitions
 %% ------------------------------------------------------------------
 
-get_faction_strategy_sim_name(GalaxyId, FactionName) ->
-    list_to_atom(binary_to_list(GalaxyId) ++ "_" ++
-    binary_to_list(FactionName) ++ "_strategy_sim").
+faction_strategy_sim_name(FactionName) ->
+    list_to_atom(binary_to_list(FactionName) ++ "_strategy_sim").
 
 get_delta_time(Now, Past) ->
     timer:now_diff(Now, Past) / 1000000.

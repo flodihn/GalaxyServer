@@ -20,9 +20,9 @@ init() ->
     mnesia:start(),
     {ok, []}.
 
-simulate_faction(#faction{galaxy_id = GalaxyId,
-                          claims = Claims} = Faction, DeltaTime) ->
-	{ok, SystemList} = galaxy_srv:get_systems(GalaxyId),
+simulate_faction(#faction{claims = Claims} = Faction, DeltaTime) ->
+	{ok, [Galaxy]} = galaxy_srv:get_galaxies(),
+	{ok, SystemList} = galaxy_srv:get_systems(Galaxy#galaxy.id),
     NonClaimedSystems = get_non_claimed_systems(SystemList, Claims),
     SystemsToClaim = find_systems_to_claim(NonClaimedSystems),
 	[dominate_system(System, Faction, DeltaTime) || 

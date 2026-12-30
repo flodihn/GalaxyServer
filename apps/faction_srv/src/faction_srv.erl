@@ -1,7 +1,6 @@
 -module(faction_srv).
 -behaviour(gen_server).
 
--include("../galaxy_srv/include/galaxy_defs.hrl").
 -include("faction_defs.hrl").
 
 -define(SERVER, ?MODULE).
@@ -20,14 +19,15 @@
          terminate/2, code_change/3]).
 
 -export([
-	create_faction/4,
-    get_factions/1,
-	get_faction/2,
-	add_claim/3,
-    add_npc_group/4,
-    add_player_group/7,
-    add_strategy/3,
-    remove_strategy/3,
+    create_faction/3,
+    get_factions/0,
+    get_faction/1,
+    remove_faction/1,
+    add_claim/2,
+    add_npc_group/3,
+    add_player_group/6,
+    add_strategy/2,
+    remove_strategy/2,
     simulate_strategies/0
     ]).
 
@@ -43,35 +43,35 @@ start_link(ImplMod) ->
 %% ------------------------------------------------------------------
 %% Faction Server API Function Definitions
 %% ------------------------------------------------------------------
-create_faction(Name, GalaxyId, DisplayName, StrategyModules) ->
-    gen_server:call(?SERVER, {create_faction, Name, GalaxyId,
-		DisplayName, StrategyModules}).
+create_faction(Name, DisplayName, StrategyModules) ->
+    gen_server:call(?SERVER, {create_faction, Name, DisplayName,
+		StrategyModules}).
 
-get_factions(GalaxyId) ->
-    gen_server:call(?SERVER, {get_factions, GalaxyId}).
+get_factions() ->
+    gen_server:call(?SERVER, get_factions).
 
-get_faction(GalaxyId, FactionName) ->
-    gen_server:call(?SERVER, {get_faction, FactionName, GalaxyId}).
+get_faction(FactionName) ->
+    gen_server:call(?SERVER, {get_faction, FactionName}).
 
-add_claim(FactionName, GalaxyId, Claim) ->
-    gen_server:call(?SERVER, {add_claim, FactionName, GalaxyId, Claim}).
+remove_faction(FactionName) ->
+    gen_server:call(?SERVER, {remove_faction, FactionName}).
 
-add_npc_group(Name, GalaxyId, Faction, StrategyModules) ->
-    gen_server:call(?SERVER, {add_npc_group, Name, GalaxyId, Faction,
+add_claim(FactionName, Claim) ->
+    gen_server:call(?SERVER, {add_claim, FactionName, Claim}).
+
+add_npc_group(Name, Faction, StrategyModules) ->
+    gen_server:call(?SERVER, {add_npc_group, Name, Faction,
         StrategyModules}).
 
-add_player_group(Name, GalaxyId, Faction, Founder, Admins, Members,
-        Modules) ->
-    gen_server:call(?SERVER, {add_player_group, Name, GalaxyId, Faction,
+add_player_group(Name, Faction, Founder, Admins, Members, Modules) ->
+    gen_server:call(?SERVER, {add_player_group, Name, Faction,
         Founder, Admins, Members, Modules}).
 
-add_strategy(StrategyModule, GalaxyId, FactionName) ->
-    gen_server:call(?SERVER, {add_strategy, StrategyModule, GalaxyId,
-        FactionName}).
+add_strategy(StrategyModule, FactionName) ->
+    gen_server:call(?SERVER, {add_strategy, StrategyModule, FactionName}).
 
-remove_strategy(StrategyModule, GalaxyId, FactionName) ->
-    gen_server:call(?SERVER, {remove_strategy, StrategyModule, GalaxyId,
-        FactionName}).
+remove_strategy(StrategyModule, FactionName) ->
+    gen_server:call(?SERVER, {remove_strategy, StrategyModule, FactionName}).
 
 simulate_strategies() ->
     gen_server:call(?SERVER, simulate_strategies).
@@ -83,12 +83,10 @@ init([ImplMod]) ->
     State = ImplMod:init(),
     {ok, #state{implmod=ImplMod, implstate=State}}.
 
-handle_call({create_faction, Name, GalaxyId, DisplayName,
-		StrategyModules}, _From,
+handle_call({create_faction, Name, DisplayName, StrategyModules}, _From,
 		#state{implmod=ImplMod, implstate=ImplState} = State) ->
 	Faction = #faction{
                  name = Name,
-                 galaxy_id = GalaxyId,
 		         display_name = DisplayName,
                  claims = [],
                  strategy_modules = StrategyModules},
@@ -99,9 +97,9 @@ handle_call({create_faction, Name, GalaxyId, DisplayName,
     		{reply, {error, Reason}, State}
 	end;
 
-handle_call({get_factions, GalaxyId}, _From,
+handle_call(get_factions, _From,
 		#state{implmod=ImplMod, implstate=ImplState} = State) ->
-	case ImplMod:get_factions(GalaxyId, ImplState) of
+	case ImplMod:get_factions(ImplState) of
 		{ok, FactionList} ->
     		{reply, {ok, FactionList}, State};
 		{error, Reason} ->
@@ -109,9 +107,9 @@ handle_call({get_factions, GalaxyId}, _From,
     		{reply, {error, Reason}, State}
 	end;
 
-handle_call({get_faction, FactionName, GalaxyId}, _From,
+handle_call({get_faction, FactionName}, _From,
 		#state{implmod=ImplMod, implstate=ImplState} = State) ->
-	case ImplMod:get_faction(FactionName, GalaxyId, ImplState) of
+	case ImplMod:get_faction(FactionName, ImplState) of
 		{ok, Faction} ->
     		{reply, {ok, Faction}, State};
 		{error, faction_not_found} ->
@@ -121,9 +119,18 @@ handle_call({get_faction, FactionName, GalaxyId}, _From,
     		{reply, {error, Reason}, State}
 	end;
 
-handle_call({add_claim, FactionName, GalaxyId, Claim}, _From,
+handle_call({remove_faction, FactionName}, _From,
 		#state{implmod=ImplMod, implstate=ImplState} = State) ->
-	case ImplMod:get_faction(FactionName, GalaxyId, ImplState) of
+	case ImplMod:remove_faction(FactionName, ImplState) of
+		{ok, faction_removed} ->
+    		{reply, {ok, faction_removed}, State};
+		{error, Reason} ->
+    		{reply, {error, Reason}, State}
+	end;
+
+handle_call({add_claim, FactionName, Claim}, _From,
+		#state{implmod=ImplMod, implstate=ImplState} = State) ->
+	case ImplMod:get_faction(FactionName, ImplState) of
 		{ok, #faction{claims=Claims} = Faction} ->
 			case lists:member(Claim, Claims) of 
 				true ->
@@ -144,9 +151,9 @@ handle_call({add_claim, FactionName, GalaxyId, Claim}, _From,
     		{reply, {error, Reason}, State}
 	end;
 
-handle_call({add_strategy, StrategyModule, GalaxyId, FactionName}, _From,
+handle_call({add_strategy, StrategyModule, FactionName}, _From,
 		#state{implmod=ImplMod, implstate=ImplState} = State) ->
-	case ImplMod:get_faction(FactionName, GalaxyId, ImplState) of
+	case ImplMod:get_faction(FactionName, ImplState) of
 		{ok, #faction{strategy_modules=StrategyModules} = Faction} ->
 			case lists:member(StrategyModule, StrategyModules) of 
 				true ->
@@ -168,9 +175,9 @@ handle_call({add_strategy, StrategyModule, GalaxyId, FactionName}, _From,
     		{reply, {error, Reason}, State}
 	end;
 
-handle_call({remove_strategy, StrategyModule, GalaxyId, FactionName}, _From,
+handle_call({remove_strategy, StrategyModule, FactionName}, _From,
 		#state{implmod=ImplMod, implstate=ImplState} = State) ->
-	case ImplMod:get_faction(FactionName, GalaxyId, ImplState) of
+	case ImplMod:get_faction(FactionName, ImplState) of
 		{ok, #faction{strategy_modules=StrategyModules} = Faction} ->
 			case lists:member(StrategyModule, StrategyModules) of 
 				false ->
@@ -194,13 +201,14 @@ handle_call({remove_strategy, StrategyModule, GalaxyId, FactionName}, _From,
 
 handle_call(simulate_strategies, _From,
 		#state{implmod=ImplMod, implstate=ImplState} = State) ->
-    case galaxy_srv:get_galaxies() of
-        {ok, GalaxyList} ->
-            simulate_strategies(GalaxyList, ImplMod, ImplState),
+    case ImplMod:has_factions(ImplState) of
+        true ->
+            {ok, FactionList} = ImplMod:get_factions(ImplState),
+            [faction_strategy_sup:start_strategy(Faction) ||
+                Faction <- FactionList],
 		    {reply, {ok, strategy_simulations_started}, State};
-		{error, Reason} ->
-            error_logger:error_report({?MODULE, {error, Reason}}),
-    		{reply, {error, Reason}, State}
+        false ->
+		    {reply, {ok, strategy_simulations_started}, State}
 	end;
 
 handle_call(Request, _From, State) ->
@@ -217,20 +225,4 @@ terminate(_Reason, _State) ->
 	ok.
 
 code_change(_OldVsn, State, _Extra) ->
-    {nopreply, State}.
-
-simulate_strategies([], _ImplMod, _ImplState) ->
-    done;
-
-simulate_strategies([Galaxy | GalaxyList], ImplMod, ImplState) ->
-    GalaxyId = Galaxy#galaxy.id,
-    case ImplMod:has_factions(GalaxyId, ImplState) of
-        true ->
-	        {ok, FactionList} = ImplMod:get_factions(GalaxyId, ImplState),
-            [faction_strategy_sup:start_strategy(Faction) ||
-                Faction <- FactionList];
-        false ->
-            pass
-    end,
-    simulate_strategies(GalaxyList, ImplMod, ImplState).
-        
+    {ok, State}.
