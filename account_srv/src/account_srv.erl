@@ -7,6 +7,11 @@
     start_link/2
     ]).
 
+% Temporary test functions.
+-export([
+    t/0
+    ]).
+
 % Api functions
 -export([
     create/2,
@@ -54,14 +59,11 @@ start_link(ServerName, Module) ->
             error_logger:error_report([{"start_link/2:", Error}, "Error Here"])
     end.
 
-create({email, Email}, Password) ->
-    gen_server:call(?MODULE, {create, {email, Email}, {password, Password}});
+t() ->
+    account_srv:create(<<"test@example.com">>, <<"foobar">>).
 
-create({name, Name}, Password) ->
-    gen_server:call(?MODULE, {create, {name, Name}, {password, Password}});
-
-create(_BadFormat, _Password) ->
-    {error, bad_format}.
+create(Email, Password) ->
+    gen_server:call(?MODULE, {create, {email, Email}, {password, Password}}).
 
 lookup({email, Email}) ->
     gen_server:call(?MODULE, {lookup_email, Email});
@@ -92,7 +94,6 @@ undelete({email, Email}, Password) ->
 
 init([Module]) ->
     crypto:start(),
-    bcrypt:start(),
     {ok, ModState} = Module:init(),
     {ok, #state{module = Module, mod_state = ModState}}.
 
@@ -110,66 +111,34 @@ handle_cast(Cast, State) ->
 handle_call({create, {email, Email}, {password, Password}}, _From, State) ->
     Module = State#state.module,
     ModState = State#state.mod_state,
-
     {ok, EmailHash} = account_util:hash_email(Email),
-
-    case Module:exists({email, EmailHash}, ModState) of
-        {ok, _Uid} ->
+    {ok, Uid} = account_util:uuid(),
+    case {Module:exists({uid, Uid}, ModState), Module:exists({email, EmailHash}, ModState)} of
+        {true, _} ->
+            {reply, {error, uid_taken}, State};
+        {_, true} ->
             {reply, {error, email_taken}, State};
-        not_found ->
+        {false, false} ->
             {ok, PasswordHash} = account_util:hash_password(Password),
             {ok, EncryptedEmail} = account_util:encrypt(Email),
-            {ok, _Result} = Module:create(
-                             EmailHash,
-                             PasswordHash,
-                             EncryptedEmail,
-                             <<"{}">>,
-                             ModState),
-            {reply, {ok, created}, State}
+            JsonData = <<"{}">>,
+            {ok, created} = Module:create(#account{
+                uid = Uid,
+                email_hash = EmailHash,
+                password_hash = PasswordHash,
+                encrypted_email = EncryptedEmail,
+                json_data = JsonData
+            }, ModState),
+            {reply, {ok, Uid}, State}
     end;
-
-handle_call({create, {name, Name}, {password, Password}}, _From, State) ->
-    Module = State#state.module,
-    ModState = State#state.mod_state,
-
-    {ok, NameHash} = account_util:hash_name(Name),
-
-    case Module:exists({name, NameHash}, ModState) of
-        {ok, _Uid} ->
-            {reply, {error, name_taken}, State};
-        not_found ->
-            {ok, PasswordHash} = account_util:hash_password(Password),
-            {ok, _Result} = Module:create(
-                             NameHash,
-                             PasswordHash,
-                             <<"{}">>,
-                             ModState),
-            {reply, {ok, created}, State}
-    end;
-
 
 handle_call({lookup_email, Email}, _From, State) ->
     Module = State#state.module,
     ModState = State#state.mod_state,
-
     {ok, EmailHash} = account_util:hash_email(Email),
-
-    case Module:exists({email, EmailHash}, ModState) of
+    case Module:lookup({email, EmailHash}, ModState) of
         {ok, Uid} ->
             {reply, {ok, Uid}, State};
-        not_found ->
-            {reply, not_found, State}
-    end;
-
-handle_call({lookup_name, Name}, _From, State) ->
-    Module = State#state.module,
-    ModState = State#state.mod_state,
-
-    {ok, NameHash} = account_util:hash_name(Name),
-
-    case Module:exists({name, NameHash}, ModState) of
-        {ok, Uid, Deleted} ->
-            {reply, {ok, Uid, Deleted}, State};
         not_found ->
             {reply, not_found, State}
     end;
@@ -177,7 +146,6 @@ handle_call({lookup_name, Name}, _From, State) ->
 handle_call({validate, {email, Email}, {password, Password}}, _From, State) ->
     Module = State#state.module,
     ModState = State#state.mod_state,
-
     {ok, EmailHash} = account_util:hash_email(Email),
 
     case validate_password({email, EmailHash}, Password, Module, ModState) of
@@ -203,11 +171,8 @@ handle_call({validate, {name, Name}, {password, Password}}, _From, State) ->
 handle_call({link_email, {name, Name}, {email, Email}, {password, Password}}, _From, State) ->
     Module = State#state.module,
     ModState = State#state.mod_state,
-    
     {ok, EmailHash} = account_util:hash_email(Email),
-    {ok, NameHash} = account_util:hash_name(Name),
-    
-    case {Module:exists({email, EmailHash}, ModState), Module:get_password({name, NameHash}, ModState)} of 
+    {ok, NameHash} = account_util:hash_name(Name),    case {Module:exists({email, EmailHash}, ModState), Module:get_password({name, NameHash}, ModState)} of 
         {{ok, _Uid}, _} ->
             case Module:get_email(NameHash, ModState) of
                 {ok, EmailHash} ->
@@ -237,7 +202,6 @@ handle_call({link_email, {name, Name}, {email, Email}, {password, Password}}, _F
 handle_call({delete, {name, Name}, {password, Password}, HardOrSoft}, _From, State) ->
     Module = State#state.module,
     ModState = State#state.mod_state,
-
     {ok, NameHash} = account_util:hash_name(Name),
     case Module:exists({name, NameHash}, ModState) of
         not_found ->
@@ -250,7 +214,6 @@ handle_call({delete, {name, Name}, {password, Password}, HardOrSoft}, _From, Sta
 handle_call({delete, {email, Email}, {password, Password}, HardOrSoft}, _From, State) ->
     Module = State#state.module,
     ModState = State#state.mod_state,
-
     {ok, EmailHash} = account_util:hash_email(Email),
     case Module:exists({email, EmailHash}, ModState) of
         not_found ->

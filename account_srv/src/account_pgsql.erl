@@ -79,8 +79,8 @@ exists({email, EmailHash}, State) ->
             not_found
     end;
 
-exists({name, NameHash}, State) ->
-    Query = <<"SELECT uid, deleted FROM accounts WHERE name_hash='", NameHash/binary, "';">>,
+exists({uid, Uid}, State) ->
+    Query = <<"SELECT uid, deleted FROM accounts WHERE name_hash='", Uid/binary, "';">>,
     {ok, Result} = pgsql:squery(State, Query),
     case Result of 
         [{_, _, [[Uid, "t"]]}] ->

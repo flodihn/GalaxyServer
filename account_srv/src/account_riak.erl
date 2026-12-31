@@ -5,6 +5,7 @@
     stop/1,
     ping/0,
     lookup/2,
+    exists/2,
     delete/3,
     create/2,
     validate/3
@@ -27,24 +28,19 @@ ping() ->
     alive.
 
 create(#account{uid=Uid, email_hash=EmailHash} = AccountData, RiakState) ->
-    case lookup(EmailHash, RiakState) of
-        {ok, false} ->
-            NewAccount = riakc_obj:new(<<"accounts">>, Uid,
-                term_to_binary(AccountData)),
-            AccountMetaData = riakc_obj:get_update_metadata(NewAccount),
-            AccountMetaData2 = riakc_obj:set_secondary_index(
-                AccountMetaData,
-                [{{integer_index, "email_hash"}, [EmailHash]}]),
-            NewAccountWithIndex = riakc_obj:update_metadata(
-                NewAccount, AccountMetaData2),
-            riakc_pb_socket:put(
-                RiakState#riak_state.riak_client_pid,
-                NewAccountWithIndex, 
-                [{w, 1}, {dw, 1}, return_body]),
-            {ok, account_created};
-        {ok, true} ->            
-            {ok, account_already_exist}
-    end.
+    NewAccount = riakc_obj:new(<<"accounts">>, Uid,
+        term_to_binary(AccountData)),
+    AccountMetaData = riakc_obj:get_update_metadata(NewAccount),
+    AccountMetaData2 = riakc_obj:set_secondary_index(
+        AccountMetaData,
+        [{{integer_index, "email_hash"}, [EmailHash]}]),
+    NewAccountWithIndex = riakc_obj:update_metadata(
+        NewAccount, AccountMetaData2),
+        riakc_pb_socket:put(
+            RiakState#riak_state.riak_client_pid,
+            NewAccountWithIndex, 
+            [{w, 1}, {dw, 1}, return_body]),
+    {ok, created}.
 
 lookup(EmailHash, RiakState) ->
     FetchedObj = riakc_pb_socket:get(
@@ -52,23 +48,35 @@ lookup(EmailHash, RiakState) ->
         <<"accounts">>, EmailHash),
     case FetchedObj of
         {error, notfound} -> 
-            {ok, false};
-        _ -> 
-            {ok, true}
+            not_found;
+        _ ->
+            Account = read_value(FetchedObj),
+            {ok, Account#account.uid}
+    end.
+
+exists(Uid, RiakState) ->
+    FetchedObj = riakc_pb_socket:get(
+        RiakState#riak_state.riak_client_pid,
+        <<"accounts">>, Uid),
+    case FetchedObj of
+        {error, notfound} -> 
+            false;
+        _FetchObj ->
+            true
     end.
     
 delete(Uid, Pass, RiakState) ->
     FetchedObj = riakc_pb_socket:get(
         RiakState#riak_state.riak_client_pid,
         <<"accounts">>, Uid),
-    Result = read_value(FetchedObj),
+    _Result = read_value(FetchedObj),
     case validate(Uid, Pass, RiakState) of
         {ok, match} -> 
             riakc_pb_socket:delete(
                 RiakState#riak_state.riak_client_pid,
                 <<"accounts">>,
                 Uid),
-            {ok, account_deleted};
+            {ok, deleted};
         Error -> 
             Error
     end.

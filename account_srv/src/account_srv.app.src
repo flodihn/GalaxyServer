@@ -8,5 +8,14 @@
                   stdlib
                  ]},
   {mod, { account_srv_app, []}},
-  {env, []}
+  {env, []},
+  {modules, [
+        account_mnesia,
+        account_pgsql,
+        account_riak,
+        account_srv,
+        account_srv_app,
+        account_srv_sup,
+        account_util
+    ]}
  ]}.

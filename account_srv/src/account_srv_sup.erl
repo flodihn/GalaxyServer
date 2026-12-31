@@ -23,7 +23,7 @@ start_link(Args) ->
 init([]) ->
     {ok, {{one_for_one, 3, 10},
         [{tag1,
-            {account_srv, start_link, [account_pgsql]},
+            {account_srv, start_link, [account_mnesia]},
             permanent,
             10000,
             worker,

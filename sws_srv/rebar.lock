@@ -1,0 +1,4 @@
+[{<<"elli">>,
+  {git,"https://github.com/flodihn/elli.git",
+       {ref,"055efb1b8860e64642bb4f35f453ea4c2aed300e"}},
+  0}].

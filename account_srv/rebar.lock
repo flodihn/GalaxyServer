@@ -1,0 +1,8 @@
+[{<<"p1_pgsql">>,
+  {git,"https://github.com/processone/pgsql.git",
+       {ref,"584fbbfce063af5c3848854c2476179d820e2a6a"}},
+  0},
+ {<<"uuid">>,
+  {git,"https://github.com/afiskon/erlang-uuid-v4.git",
+       {ref,"63c9ebee344677ca18cfe30b829fdff03a5beb94"}},
+  0}].

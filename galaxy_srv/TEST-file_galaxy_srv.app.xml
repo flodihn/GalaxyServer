@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuite tests="2" failures="0" errors="2" skipped="0" time="0.006" name="file &quot;galaxy_srv.app&quot;">
+  <testcase time="0.000" name="fixture setup [1,1,6,1] (module 'galaxy_structure_util_tests')">
+    <error type="error">
+::in function meck:new/2
+  called as new(galaxy_srv,[])
+in call from galaxy_structure_util_tests:test_setup/0 (/Users/cflow/Projects/GalaxyServer/galaxy_srv/src/galaxy_structure_util_tests.erl, line 76)
+**error:undef
+    </error>
+    <system-out>
+    </system-out>
+  </testcase>
+  <testcase time="0.000" name="fixture setup [1,1,7] (module 'galaxy_structure_util_tests')">
+    <error type="error">
+::in function meck:new/2
+  called as new(galaxy_srv,[])
+in call from galaxy_structure_util_tests:test_setup/0 (/Users/cflow/Projects/GalaxyServer/galaxy_srv/src/galaxy_structure_util_tests.erl, line 76)
+**error:undef
+    </error>
+    <system-out>
+    </system-out>
+  </testcase>
+</testsuite>
